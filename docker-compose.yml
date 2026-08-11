@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  postfix:
+    image: boky/postfix:latest
+    container_name: postfix
+    hostname: mail.example.com
+    restart: always
+    ports:
+      - "25:25"
+      - "587:587"
+    environment:
+      MAILNAME: mail.example.com
+      POSTFIX_myhostname: mail.example.com
+      POSTFIX_mydomain: example.com
+      POSTFIX_mynetworks: 172.16.0.0/12 127.0.0.0/8
+      POSTFIX_recipient_delimiter: +
+      POSTFIX_inet_interfaces: all
+      POSTFIX_virtual_mailbox_domains: example.com
+      POSTFIX_virtual_mailbox_maps: hash:/etc/postfix/virtual_mailbox
+      POSTFIX_virtual_uid_maps: static:5000
+      POSTFIX_virtual_gid_maps: static:5000
+      POSTFIX_virtual_alias_maps: hash:/etc/postfix/virtual_alias
+      POSTFIX_smtpd_use_tls: "yes"
+      POSTFIX_smtpd_tls_cert_file: /etc/postfix/certs/mail.crt
+      POSTFIX_smtpd_tls_key_file: /etc/postfix/certs/mail.key
+      POSTFIX_smtpd_sasl_type: dovecot
+      POSTFIX_smtpd_sasl_path: inet:dovecot:12345
+      POSTFIX_smtpd_sasl_auth_enable: "yes"
+      POSTFIX_smtpd_sasl_security_options: noanonymous
+      POSTFIX_smtpd_relay_restrictions: "permit_sasl_authenticated, permit_mynetworks, defer_unauth_destination"
+    volumes:
+      - postfix_data:/var/spool/postfix
+      - postfix_certs:/etc/postfix/certs
+      - ./postfix/virtual_mailbox:/etc/postfix/virtual_mailbox
+      - ./postfix/virtual_alias:/etc/postfix/virtual_alias
+    networks:
+      - mail_network
+    depends_on:
+      - dovecot
+
+  dovecot:
+    image: dovecot/dovecot:latest
+    container_name: dovecot
+    hostname: mail.example.com
+    restart: always
+    ports:
+      - "110:110"
+      - "143:143"
+      - "993:993"
+      - "995:995"
+      - "12345:12345"
+    environment:
+      DOVECOT_PROTOCOLS: "imap pop3"
+      DOVECOT_LISTEN: "*"
+    volumes:
+      - dovecot_data:/var/mail
+      - dovecot_config:/etc/dovecot
+      - postfix_certs:/etc/dovecot/certs:ro
+      - ./dovecot/dovecot.conf:/etc/dovecot/dovecot.conf:ro
+      - ./dovecot/users:/etc/dovecot/users:ro
+    networks:
+      - mail_network
+    expose:
+      - "12345"
+
+volumes:
+  postfix_data:
+  postfix_certs:
+  dovecot_data:
+  dovecot_config:
+
+networks:
+  mail_network:
+    driver: bridge
